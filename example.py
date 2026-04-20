@@ -1,9 +1,15 @@
+"""Example script for running chat-style generation."""
+
 import os
-from nanovllm import LLM, SamplingParams
+
 from transformers import AutoTokenizer
 
+from nanovllm import LLM, SamplingParams
 
-def main():
+
+def main() -> None:
+    """Generate sample completions for a couple of prompts."""
+
     path = os.path.expanduser("~/huggingface/Qwen3-0.6B/")
     tokenizer = AutoTokenizer.from_pretrained(path)
     llm = LLM(path, enforce_eager=True, tensor_parallel_size=1)

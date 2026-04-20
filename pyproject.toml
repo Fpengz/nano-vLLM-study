@@ -22,6 +22,56 @@ dependencies = [
 [project.urls]
 Homepage="https://github.com/GeeeekExplorer/nano-vllm"
 
+[dependency-groups]
+dev = [
+    "ruff>=0.15.9",
+    "ty>=0.0.31",
+]
+
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["nanovllm*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "W"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["nanovllm"]
+
+[tool.ty.environment]
+python-version = "3.10"
+
+[tool.ty.src]
+include = [
+    "nanovllm",
+    "example.py",
+    "bench.py",
+]
+exclude = [
+    ".venv/",
+    "build/",
+    "dist/",
+]
+
+[tool.ty.analysis]
+allowed-unresolved-imports = [
+    "flash_attn",
+    "flash_attn.**",
+    "numpy",
+    "numpy.**",
+    "safetensors",
+    "safetensors.**",
+    "tqdm",
+    "tqdm.**",
+    "torch",
+    "torch.**",
+    "transformers",
+    "transformers.**",
+    "triton",
+    "triton.**",
+    "xxhash",
+]

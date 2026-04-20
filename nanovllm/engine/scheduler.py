@@ -1,13 +1,18 @@
+"""Request scheduling for prefill and decode passes."""
+
 from collections import deque
 
 from nanovllm.config import Config
-from nanovllm.engine.sequence import Sequence, SequenceStatus
 from nanovllm.engine.block_manager import BlockManager
+from nanovllm.engine.sequence import Sequence, SequenceStatus
 
 
 class Scheduler:
+    """Coordinate sequence admission, preemption, and completion."""
 
-    def __init__(self, config: Config):
+    def __init__(self, config: Config) -> None:
+        """Initialize scheduler state from engine config."""
+
         self.max_num_seqs = config.max_num_seqs
         self.max_num_batched_tokens = config.max_num_batched_tokens
         self.eos = config.eos
@@ -15,10 +20,14 @@ class Scheduler:
         self.waiting: deque[Sequence] = deque()
         self.running: deque[Sequence] = deque()
 
-    def is_finished(self):
+    def is_finished(self) -> bool:
+        """Return whether there is no work left to run."""
+
         return not self.waiting and not self.running
 
-    def add(self, seq: Sequence):
+    def add(self, seq: Sequence) -> None:
+        """Enqueue a new sequence for scheduling."""
+
         self.waiting.append(seq)
 
     def schedule(self) -> tuple[list[Sequence], bool]:
@@ -30,9 +39,9 @@ class Scheduler:
             seq = self.waiting[0]
             num_tokens = max(seq.num_tokens - seq.num_cached_tokens, 1)
             remaining = self.max_num_batched_tokens - num_batched_tokens
-            if remaining == 0 or (not seq.block_table and not self.block_manager.can_allocate(seq)):    # no budget
+            if remaining == 0 or (not seq.block_table and not self.block_manager.can_allocate(seq)):
                 break
-            if remaining < num_tokens and scheduled_seqs:    # only allow chunked prefill for the first seq
+            if remaining < num_tokens and scheduled_seqs:
                 break
             if not seq.block_table:
                 self.block_manager.allocate(seq)
@@ -63,22 +72,35 @@ class Scheduler:
         self.running.extendleft(reversed(scheduled_seqs))
         return scheduled_seqs, False
 
-    def preempt(self, seq: Sequence):
+    def preempt(self, seq: Sequence) -> None:
+        """Move a running sequence back to the waiting queue."""
+
         seq.status = SequenceStatus.WAITING
         self.block_manager.deallocate(seq)
         self.waiting.appendleft(seq)
 
-    def postprocess(self, seqs: list[Sequence], token_ids: list[int], is_prefill: bool):
+    def postprocess(
+        self,
+        seqs: list[Sequence],
+        token_ids: list[int],
+        is_prefill: bool,
+    ) -> None:
+        """Apply sampled tokens and release finished sequences."""
+
         for seq, token_id in zip(seqs, token_ids):
             if is_prefill:
-                seq.num_cached_tokens = min(seq.num_cached_tokens + seq.num_scheduled_tokens, seq.num_tokens)
-                if seq.num_cached_tokens < seq.num_tokens or seq.num_completion_tokens > 0:    # chunked prefill or re prefill after preemption
+                seq.num_cached_tokens = min(
+                    seq.num_cached_tokens + seq.num_scheduled_tokens, seq.num_tokens
+                )
+                if seq.num_cached_tokens < seq.num_tokens or seq.num_completion_tokens > 0:
                     seq.num_scheduled_tokens = 0
                     continue
             seq.append_token(token_id)
             seq.num_cached_tokens += 1
             seq.num_scheduled_tokens = 0
-            if (not seq.ignore_eos and token_id == self.eos) or seq.num_completion_tokens == seq.max_tokens:
+            if (
+                not seq.ignore_eos and token_id == self.eos
+            ) or seq.num_completion_tokens == seq.max_tokens:
                 seq.status = SequenceStatus.FINISHED
                 self.block_manager.deallocate(seq)
                 self.running.remove(seq)
